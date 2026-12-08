@@ -1457,15 +1457,18 @@ function txSave(asNew){
   const a=txAll(),id=txCurId(),now=Date.now();let i=asNew?-1:a.findIndex(x=>x.id===id);
   /* autre client affiché (nom différent) : on crée une nouvelle transaction au lieu d’écraser l’ancienne */
   const nm=s=>String(s||'').trim().toLowerCase();if(i>=0&&nm(a[i].n)!==nm(txName()))i=-1;
-  const rec={id:i>=0?a[i].id:'tx'+now.toString(36),n:txName(),v:txVeh(),m:MODE[S.mode],t:now,data:txSnap()};
+  const rec={id:i>=0?a[i].id:'tx'+now.toString(36),n:txName(),v:txVeh(),m:MODE[S.mode],t:now,data:txSnap(),ass:txAss()};
   if(i>=0)a[i]=rec;else a.unshift(rec);
   try{txPut(a);localStorage.setItem(TX_CUR,rec.id);return (i>=0?'Transaction mise à jour : ':'Transaction enregistrée : ')+rec.n+'.'}catch(e){return 'Enregistrement impossible : la mémoire du navigateur est pleine. Supprimez d’anciennes transactions.'}
 }
+/* choix d'assurance du client (seulement s'ils ont été faits pour ce client) */
+const TX_ASS=['nv','mu','mg','inv','o','omg','oinv','ic','id','lm'];
+function txAss(){try{const sig=[S.client||'',S.vehicle||'',S.mode||''].join('|');if(typeof ASS==='undefined'||ASS.sig!==sig)return null;const o={sig};TX_ASS.forEach(k=>{if(ASS[k]!==undefined)o[k]=ASS[k]});return o}catch(e){return null}}
 function txKeep(raw){/* garde les liens, logos, couleurs et la mention légale actuels */
   try{const o=JSON.parse(raw);['tools','logos','cBrand','cAccent','legal','ver'].forEach(k=>{if(S[k]!==undefined)o[k]=S[k]});return JSON.stringify(o)}catch(e){return raw}}
 function txOpen(id){
   const r=txAll().find(x=>x.id===id);if(!r)return;
-  try{TX_DATA.forEach(k=>{if(r.data[k]!==undefined)localStorage.setItem(k,k==='proposition-v4'?txKeep(r.data[k]):r.data[k]);else localStorage.removeItem(k)});localStorage.setItem(TX_CUR,id);sessionStorage.setItem('tx-msg','Transaction ouverte : '+r.n+'.')}catch(e){}
+  try{TX_DATA.forEach(k=>{if(r.data[k]!==undefined)localStorage.setItem(k,k==='proposition-v4'?txKeep(r.data[k]):r.data[k]);else localStorage.removeItem(k)});localStorage.setItem(TX_CUR,id);if(r.ass){let c={};try{c=JSON.parse(localStorage.getItem('assurance-calc')||'{}')||{}}catch(e){}localStorage.setItem('assurance-calc',JSON.stringify(Object.assign(c,r.ass)))}sessionStorage.setItem('tx-msg','Transaction ouverte : '+r.n+'.')}catch(e){}
   location.reload();
 }
 function txFresh(){
@@ -1585,7 +1588,8 @@ const ASS_PROD=[
 ];
 /* taxe sur les primes d'assurance : 9 % */
 const ASS_TX=9;
-const assTx=b=>Math.round(b*ASS_TX)/100;
+/* location : la taxe de 9 % fait déjà partie du montant, on ne l'ajoute pas */
+const assTx=b=>ASSTR&&ASSTR.md==='loc'?0:Math.round(b*ASS_TX)/100;
 const ASS_IC={
   one:'<svg viewBox="0 0 64 46" height="46" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><circle cx="32" cy="13" r="8"/><path d="M17 43c0-9 6.7-15 15-15s15 6 15 15"/></svg>',
   cos:'<svg viewBox="0 0 64 46" height="46" fill="none" stroke-width="3" stroke-linecap="round" aria-hidden="true"><g stroke="currentColor" opacity=".3"><circle cx="22" cy="14" r="7"/><path d="M9 42c0-8 5.8-13 13-13s13 5 13 13"/></g><g stroke="currentColor"><circle cx="42" cy="14" r="7"/><path d="M29 42c0-8 5.8-13 13-13s13 5 13 13"/></g></svg>',
@@ -1680,7 +1684,7 @@ function assDraw(){
   const o=$('asOut');if(!o)return;ASSTR=assTr();if(ASSTR)ASS.t=assFit(ASSTR.term,assTermes());const P=assProd(),t=+ASS.t,p=ASSTR?ASSTR.m:Math.max(0,+ASS.p||0),per=assPer();
   const act=ASS_KEYS.filter(([key])=>assOn(key));
   const seg=(lbl,attr,opts)=>`<span class="as-seg" role="group" aria-label="${lbl}">${opts.map(([v,txt,on])=>`<button type="button" ${attr}="${v}" aria-pressed="${!!on}">${txt}</button>`).join('')}</span>`;
-  const cardsOf=key=>{const sel=assOpt(key);return `<div class="as-cards"${ASS.hide?' style="grid-template-columns:minmax(0,1fr)"':''}>${ASS_OPT.filter(x=>!ASS.hide||x.k===sel).map(x=>{const v=p?assOne(key,x.k,t):0,tx=assTx(v);return `<button type="button" class="as-card" data-aso="${key}:${x.k}" aria-pressed="${x.k===sel}"><span class="ck">✓</span><span class="ai">${ASS_IC[x.ic]}</span><span class="nm">${x.t}</span><span class="who">${x.w}</span>${p?`<span class="apr">${money(v+tx)}<small>${per}</small></span><span class="atx">${money(v)} + ${money(tx)} de taxes</span>`:''}</button>`}).join('')}</div>`};
+  const cardsOf=key=>{const sel=assOpt(key);return `<div class="as-cards"${ASS.hide?' style="grid-template-columns:minmax(0,1fr)"':''}>${ASS_OPT.filter(x=>!ASS.hide||x.k===sel).map(x=>{const v=p?assOne(key,x.k,t):0,tx=assTx(v);return `<button type="button" class="as-card" data-aso="${key}:${x.k}" aria-pressed="${x.k===sel}"><span class="ck">✓</span><span class="ai">${ASS_IC[x.ic]}</span><span class="nm">${x.t}</span><span class="who">${x.w}</span>${p?`<span class="apr">${money(v+tx)}<small>${per}</small></span><span class="atx">${ASSTR&&ASSTR.md==='loc'?'Taxe de 9 % déjà incluse':`${money(v)} + ${money(tx)} de taxes`}</span>`:''}</button>`}).join('')}</div>`};
   const blk=(key,title,ctl,extra)=>{const on=assOn(key);return `<section class="as-blk${on?'':' off'}"><div class="as-bh"><h3>${title}</h3>${ctl}</div>${on&&extra?`<div class="as-bo">${extra}</div>`:''}${on?cardsOf(key):''}</section>`};
   const ic=ASS.ic||'car',id=ASS.id||'m24';
   const blocks=
@@ -1958,7 +1962,7 @@ async function sendCopy(){
 const LENDERS=[{n:'Financière GM',a:'Société de location GM Financial Canada Ltée Box 9550 STN T CSC Ottawa ON K1G 3V2 tél : 1 855-463-3517'},{n:'Financière Cadillac',a:'Financière General Motors du Canada Ltée C.P. 9827, STN T, Ottawa ON, K1G 3X2'},{n:'Banque Scotia',a:'4715 Tahoe boul, Mississauga, ON, L4W 0B4 tél : 1 800 361-0926'},{n:'Banque Nationale',a:'500 Place d’Armes 16e étage Montréal QC H2Y 2W3 tél : 1 877-527-3599'},{n:'Banque TD',a:'C.P. 4086 Succ. A Toronto ON M5W 5K3 tél : 1 855-832-8861'},{n:'RBC Banque Royale',a:'C.P. 6001, Succ. Centre-ville, Montréal QC H3C 3A9 tél : 1 888 529-6999'},{n:'Banque CIBC',a:'PO Box 700, Station A, Toronto, ON M5W 1G2'},{n:'Fédération des caisses Desjardins du Québec',a:'450 Boul. de Maisonneuve O. Montréal QC H3A 0H2 tél : 1 877-871-0114'},{n:'Avantage concessionnaire Scotia',a:'Bureau d’Anjou, 7400, boul. des Galeries-d’Anjou, bureau 430, Montréal (Québec) H1M 3M2'},{n:'Iceberg Finance',a:'2470, avenue Dalton, Québec, QC G1P 3X1'},{n:'Auto Capital Canada Inc.',a:'P.O. Box 980, Station A, Toronto, Ontario M5W 1G5'}];
 let CR={vin:'',l:-1,ref:false,bank:false,cc:-1};
 /* conseillers aux ventes : mis en copie (cc) du courriel d’approbation, choisis à chaque envoi */
-const ADVISORS=[['Jason','Ratte'],['Bastien','Lessard'],['Mathieu','Vachon'],['Sébastien','Bolduc'],['François','Toulouse'],['Maxime','Fortin'],['Charles','Bolduc'],['Luc','Ferland'],['Frédérick','Lachance'],['Raphaël','Beaulieu']].map(([f,l])=>{const k=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();return {n:f+' '+l,e:k(f)+'.'+k(l)+'@stgeorgesgm.ca'}});
+const ADVISORS=[['Jason','Ratte'],['Bastien','Lessard'],['Mathieu','Vachon'],['Sébastien','Bolduc'],['François','Toulouse'],['Maxime','Fortin'],['Charles','Bolduc'],['Luc','Ferland'],['Frédérick','Lachance'],['Raphaël','Beaulieu'],['Renald','Poulin']].map(([f,l])=>{const k=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();return {n:f+' '+l,e:k(f)+'.'+k(l)+'@stgeorgesgm.ca'}});
 const SPEC_URL=new URL('docs/specimen-cheque.pdf',location.href).href,SPEC_NAME='Specimen-cheque-St-Georges.pdf';
 const CR_BANK='INFORMATIONS BANCAIRES\nSi vous versez plus de 1 000 $ comptant sur votre transaction, nous vous demandons de communiquer avec votre institution financière afin de faire débloquer les fonds sur votre carte de débit.\n\nVous trouverez en pièce jointe un spécimen de chèque avec les informations bancaires du concessionnaire, si vous préférez faire un transfert bancaire ou une traite bancaire.\n\nSi vous choisissez de faire une traite bancaire ou un transfert bancaire, veuillez nous envoyer par courriel une copie de la traite bancaire ou du reçu de transfert bancaire 48 heures avant la prise de possession de votre véhicule.\n\nVeuillez noter que nous n’acceptons pas les chèques personnels.';
 const CR_REF='Vous magasinez vos assurances auto? Alpha Assurances est un partenaire avec qui nous travaillons. N’hésitez pas à communiquer avec eux pour une soumission :\n\nEmmanuel Lavoie\nAgent partenaire et développement des affaires\nAgent en assurance des particuliers\nTél. : 1 873 653-8007 | Demande web : alphaassurances.com/elavoie\nelavoie@alphaassurances.com';
@@ -2414,6 +2418,7 @@ tb.addEventListener('click',e=>{
 /* demandes de crédit : télécharge le PDF vierge déjà prêt dans la page */
 async function dcDl(p,fn,mid){
   const m=$(mid),say=t=>{if(m)m.textContent=t};
+  if(OFFC){dlDirect(new URL(p,location.href).href,fn);say(DL_OFF);return}
   if(!DLX){try{DLX=window.claude&&claude.use?await claude.use('downloads'):DLX_FB}catch(e){}}
   if(!DLX){say('Les téléchargements ne sont pas offerts dans cette vue. Ouvrez la page dans un onglet complet de votre navigateur.');return}
   try{
@@ -2723,6 +2728,10 @@ tb.addEventListener('click',e=>{if(e.target.closest('#sdDl'))sendDl()});
 const SDF={};
 function sdFile(x){if(!SDF[x.u])SDF[x.u]=fetch(x.u).then(r=>{if(!r.ok)throw new Error('pdf');return r.blob()}).catch(e=>{delete SDF[x.u];throw e});return SDF[x.u].then(b=>new File([b],x.n.replace(/[\\/:*?"<>|]/g,'-')+'.pdf',{type:'application/pdf'}))}
 tb.addEventListener('change',()=>{if($('sdShare'))setTimeout(()=>sendAttFiles().forEach(x=>sdFile(x).catch(()=>{})),0)});
+/* hors de Claude (GitHub Pages) : le PDF du dossier docs s’ouvre directement, pendant le clic, sinon le téléphone bloque le téléchargement */
+const OFFC=!(window.claude&&window.claude.use);
+function dlDirect(u,fn){const a=document.createElement('a');a.href=u;a.download=fn;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}
+const DL_OFF='Le PDF s’ouvre ou se télécharge. S’il ne vient pas, vérifiez que le dossier docs est bien dans le dépôt GitHub.';
 /* suivi de transaction : vrais fichiers PDF par version (docs/suivi-*.pdf), ouverts dans un nouvel onglet ou partagés (iPhone) */
 const SUPF={};
 const suPdfUrl=()=>new URL('docs/suivi-'+(['p','t','x','c','ct','cx'].includes(SUV.m)?SUV.m:'p')+'.pdf',location.href).href;
@@ -2746,6 +2755,7 @@ let DLX=null;try{if(window.claude&&claude.use)claude.use('downloads').then(d=>{D
 const SU_NM={p:'Financement en personne',t:'Financement au telephone',x:'Financement client presse',c:'Comptant en personne',ct:'Comptant au telephone',cx:'Comptant client presse'};
 async function suExport(){
   const m=$('suMsg'),say=t=>{if(m)m.textContent=t};
+  if(OFFC){dlDirect(suPdfUrl(),'Suivi de transaction - '+(SU_NM[SUV.m]||SU_NM.p)+'.pdf');say(DL_OFF);return}
   if(!DLX){try{DLX=window.claude&&claude.use?await claude.use('downloads'):DLX_FB}catch(e){}}
   if(!DLX){say('Les téléchargements ne sont pas offerts dans cette vue. Ouvrez la page dans un onglet complet de votre navigateur, ou utilisez les PDF envoyés dans la conversation.');return}
   try{
